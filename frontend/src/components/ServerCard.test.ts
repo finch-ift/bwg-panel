@@ -10,7 +10,7 @@ vi.mock('../api', async (importOriginal) => ({
 import { authDisabled, powerServer } from '../api'
 
 const server: ServerSummary = {
-  id: 1, name: 'VPS-A', veid: '9000001',
+  id: 1, name: 'VPS-A', veid: '9000001', position: 1,
   node_location: 'DC9 CN2', os: 'Debian 12', vm_type: 'kvm',
   ip_addresses: ['104.194.1.1'],
   plan_disk: '20 G', plan_ram: '1.0 G', plan_swap: '256 MB',

@@ -115,3 +115,79 @@ def test_patch_validations(client):
     # api_key 空串 → 400（create 与 patch）
     assert client.post("/api/servers", json={"name": "C", "veid": "3333333", "api_key": ""}).status_code == 400
     assert client.patch("/api/servers/1", json={"api_key": ""}).status_code == 400
+
+
+def test_create_returns_trailing_position(client):
+    login(client)
+    a = client.post("/api/servers", json={"name": "A", "veid": "1111111", "api_key": "k"}).json()
+    b = client.post("/api/servers", json={"name": "B", "veid": "2222222", "api_key": "k"}).json()
+    assert a["position"] == 1
+    assert b["position"] == 2
+
+
+def test_patch_position_reorders_list(client):
+    login(client)
+    client.post("/api/servers", json={"name": "A", "veid": "1111111", "api_key": "k"})
+    client.post("/api/servers", json={"name": "B", "veid": "2222222", "api_key": "k"})
+    client.post("/api/servers", json={"name": "C", "veid": "3333333", "api_key": "k"})
+    r = client.patch("/api/servers/3", json={"position": 1})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "C"
+    assert body["position"] == 1
+    names = [s["name"] for s in client.get("/api/servers").json()]
+    assert names == ["C", "A", "B"]
+    assert [s["position"] for s in client.get("/api/servers").json()] == [1, 2, 3]
+
+
+def test_patch_position_out_of_range_400(client):
+    login(client)
+    client.post("/api/servers", json={"name": "A", "veid": "1111111", "api_key": "k"})
+    client.post("/api/servers", json={"name": "B", "veid": "2222222", "api_key": "k"})
+    r = client.patch("/api/servers/1", json={"position": 0})
+    assert r.status_code == 400
+    assert r.json()["error"] == "invalid_position"
+    assert "1–2" in r.json()["message"]
+    r = client.patch("/api/servers/1", json={"position": 3})
+    assert r.status_code == 400
+    assert r.json()["error"] == "invalid_position"
+    assert [s["name"] for s in client.get("/api/servers").json()] == ["A", "B"]
+
+
+def test_patch_position_missing_server_404(client):
+    login(client)
+    r = client.patch("/api/servers/99", json={"position": 1})
+    assert r.status_code == 404
+    assert r.json()["error"] == "server_not_found"
+
+
+def test_patch_name_does_not_change_position(client):
+    login(client)
+    client.post("/api/servers", json={"name": "A", "veid": "1111111", "api_key": "k"})
+    client.post("/api/servers", json={"name": "B", "veid": "2222222", "api_key": "k"})
+    r = client.patch("/api/servers/2", json={"name": "B2"})
+    assert r.status_code == 200
+    assert r.json()["name"] == "B2"
+    assert r.json()["position"] == 2
+    assert [s["name"] for s in client.get("/api/servers").json()] == ["A", "B2"]
+
+
+def test_patch_name_and_position_together(client):
+    login(client)
+    client.post("/api/servers", json={"name": "A", "veid": "1111111", "api_key": "k"})
+    client.post("/api/servers", json={"name": "B", "veid": "2222222", "api_key": "k"})
+    r = client.patch("/api/servers/1", json={"name": "A2", "position": 2})
+    assert r.status_code == 200
+    assert r.json()["name"] == "A2"
+    assert r.json()["position"] == 2
+    rows = client.get("/api/servers").json()
+    assert [(s["name"], s["position"]) for s in rows] == [("B", 1), ("A2", 2)]
+
+
+def test_delete_resequences_positions(client):
+    login(client)
+    for i, name in enumerate("ABC", 1):
+        client.post("/api/servers", json={"name": name, "veid": str(i) * 7, "api_key": "k"})
+    assert client.delete("/api/servers/2").status_code == 204
+    rows = client.get("/api/servers").json()
+    assert [(s["name"], s["position"]) for s in rows] == [("A", 1), ("C", 2)]

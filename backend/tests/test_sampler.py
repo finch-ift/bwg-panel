@@ -98,6 +98,47 @@ class _MixedFactory:
         return MockKiwiVMClient(self.ok_veid)
 
 
+class _RateLimitFactory:
+    """记录点数查询命中哪台服务器，并返回可区分的点数结果。"""
+
+    def __init__(self):
+        self.queried_veids = []
+
+    def for_server(self, server):
+        from app.kiwivm.mock import MockKiwiVMClient
+        outer = self
+        base = MockKiwiVMClient(server["veid"])
+
+        class _Client:
+            async def get_live_service_info(self):
+                return await base.get_live_service_info()
+
+            async def get_rate_limit_status(self):
+                outer.queried_veids.append(server["veid"])
+                return {
+                    "remaining_points_15min": 100 + server["id"],
+                    "remaining_points_24h": 1000,
+                }
+
+            async def aclose(self):
+                await base.aclose()
+
+        return _Client()
+
+
+async def test_rate_limit_uses_lowest_id_not_display_first(tmp_path):
+    state = make_state(tmp_path)
+    a = models.create_server(state.db, name="A", veid="9000001", api_key="mock")
+    b = models.create_server(state.db, name="B", veid="9000002", api_key="mock")
+    models.move_server(state.db, b["id"], 1)  # B 展示第一，但 id 更大
+    state.clients = _RateLimitFactory()
+
+    await sample_all(state)
+
+    assert state.clients.queried_veids == ["9000001"]
+    assert state.rate_limit_cache["remaining_points_15min"] == 100 + a["id"]
+
+
 async def test_sample_all_isolates_unexpected_crash(tmp_path):
     state = make_state(tmp_path)
     models.create_server(state.db, name="A", veid="9000001", api_key="mock")

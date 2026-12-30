@@ -263,9 +263,11 @@ describe('M4 端点 URL 契约', () => {
 
   it('updateServer PATCH / deleteServer DELETE', async () => {
     const fn = mockFetch(200, {})
-    await updateServer(3, { name: 'B' })
+    await updateServer(3, { name: 'B', position: 2 })
     expect(fn.mock.calls[0][0]).toBe('/api/servers/3')
     expect((fn.mock.calls[0][1] as RequestInit).method).toBe('PATCH')
+    expect(JSON.parse((fn.mock.calls[0][1] as RequestInit).body as string))
+      .toEqual({ name: 'B', position: 2 })
     const fn2 = mockFetch(204, null)
     await deleteServer(3)
     expect(fn2.mock.calls[0][0]).toBe('/api/servers/3')

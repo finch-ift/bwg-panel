@@ -10,6 +10,7 @@ export interface Sample {
 
 export interface ServerSummary {
   id: number; name: string; veid: string
+  position: number
   node_location: string | null; os: string | null; vm_type: string | null
   ip_addresses: string[]
   plan_disk: string | null; plan_ram: string | null; plan_swap: string | null

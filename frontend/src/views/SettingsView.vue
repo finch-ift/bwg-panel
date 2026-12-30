@@ -217,6 +217,60 @@ async function saveEdit() {
 
 const deleting = ref<ServerSummary | null>(null)
 const deleteBusy = ref(false)
+const posBusy = ref(false)
+
+function moveLocal(s: ServerSummary, position: number) {
+  const item = servers.value.find((x) => x.id === s.id)
+  if (!item) return
+  const rest = servers.value.filter((x) => x.id !== s.id)
+  const idx = Math.max(0, Math.min(position - 1, rest.length))
+  rest.splice(idx, 0, item)
+  servers.value = rest.map((x, i) => ({ ...x, position: i + 1 }))
+}
+
+async function applyPosition(s: ServerSummary, position: number, el?: HTMLInputElement) {
+  if (posBusy.value || position === s.position) {
+    if (el) el.value = String(s.position)
+    return
+  }
+  posBusy.value = true
+  try {
+    await updateServer(s.id, { position })
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : '调整顺序失败', 'danger')
+    if (el) el.value = String(s.position)
+    posBusy.value = false
+    return
+  }
+  try {
+    servers.value = await getServers()
+  } catch {
+    // PATCH 已生效：按目标位本地重排，保证界面与后端一致
+    moveLocal(s, position)
+    toast('顺序已调整，但列表刷新失败，请稍后再试', 'warn')
+  } finally {
+    posBusy.value = false
+  }
+}
+
+function moveServer(s: ServerSummary, delta: number) {
+  const target = s.position + delta
+  if (target < 1 || target > servers.value.length) return
+  applyPosition(s, target)
+}
+
+function onPositionChange(s: ServerSummary, event: Event) {
+  const el = event.target as HTMLInputElement
+  const n = servers.value.length
+  const raw = el.value.trim()
+  const v = Number(raw)
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isInteger(v) || v < 1 || v > n) {
+    toast(`位置号必须在 1–${n} 之间`, 'warn')
+    el.value = String(s.position)
+    return
+  }
+  applyPosition(s, v, el)
+}
 
 async function doDelete() {
   if (!deleting.value || deleteBusy.value) return
@@ -224,7 +278,9 @@ async function doDelete() {
   const target = deleting.value          // await 会打断 .value 的类型收窄，先取快照
   try {
     await deleteServer(target.id)
-    servers.value = servers.value.filter((x) => x.id !== target.id)
+    servers.value = servers.value
+      .filter((x) => x.id !== target.id)
+      .map((x, i) => ({ ...x, position: i + 1 }))
     deleting.value = null
     toast('已删除')
   } catch (e) {
@@ -337,9 +393,24 @@ async function doDelete() {
         <section class="panel server-panel">
           <div class="panel-head"><div><h2>服务器</h2><p class="sub">KiwiVM 凭证仅保存在后端</p></div></div>
           <table class="tbl">
-            <thead><tr><th>昵称</th><th>VEID</th><th class="th-ops">操作</th></tr></thead>
+            <thead><tr><th class="th-pos">位置</th><th>昵称</th><th>VEID</th><th class="th-ops">操作</th></tr></thead>
             <tbody>
-              <tr v-for="s in servers" :key="s.id" :class="{ editing: editing && editing.id === s.id }">
+              <tr v-for="(s, index) in servers" :key="s.id" :class="{ editing: editing && editing.id === s.id }">
+                <td class="pos-cell">
+                  <div class="pos-controls">
+                    <button type="button" class="btn sm icon" :disabled="index === 0 || posBusy"
+                            aria-label="上移" @click="moveServer(s, -1)">
+                      <Icon name="chevron-up" :size="14" />
+                    </button>
+                    <input class="pos-input num" type="number" :min="1" :max="servers.length"
+                           :value="s.position" :disabled="posBusy" :key="`${s.id}:${s.position}`"
+                           aria-label="位置号" @change="onPositionChange(s, $event)">
+                    <button type="button" class="btn sm icon" :disabled="index === servers.length - 1 || posBusy"
+                            aria-label="下移" @click="moveServer(s, 1)">
+                      <Icon name="chevron-down" :size="14" />
+                    </button>
+                  </div>
+                </td>
                 <template v-if="editing && editing.id === s.id">
                   <td>
                     <div class="edit-stack">
@@ -362,7 +433,7 @@ async function doDelete() {
                   </td>
                 </template>
               </tr>
-              <tr v-if="!servers.length"><td colspan="3" class="empty">还没有服务器</td></tr>
+              <tr v-if="!servers.length"><td colspan="4" class="empty">还没有服务器</td></tr>
             </tbody>
           </table>
           <form class="add" @submit.prevent="addServer">
@@ -452,7 +523,14 @@ th {
   padding: 10px 22px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
 }
 .th-ops { text-align: right; }
+.th-pos { width: 1%; white-space: nowrap; }
 td { padding: 12px 22px; border-bottom: 1px solid var(--border); color: var(--ink-2); }
+.pos-cell { width: 1%; white-space: nowrap; padding-right: 8px; }
+.pos-controls { display: inline-flex; align-items: center; gap: 4px; }
+.pos-controls .btn.icon { width: 30px; padding: 0; }
+.pos-input {
+  width: 52px; height: 30px; padding: 0 6px; text-align: center;
+}
 .server-name { color: var(--ink); font-weight: 500; }
 tr.editing td { background: var(--surface-2); vertical-align: top; }
 .edit-stack { display: flex; flex-direction: column; gap: 8px; }

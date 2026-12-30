@@ -72,6 +72,78 @@ def test_log_op_writes_row_with_json_detail(tmp_path):
     db.close()
 
 
+def _positions(db):
+    return [(r["id"], r["name"], r["position"]) for r in models.list_servers(db)]
+
+
+def test_create_appends_and_list_orders_by_position(tmp_path):
+    db = make_db(tmp_path)
+    a = models.create_server(db, name="A", veid="1", api_key="k")
+    b = models.create_server(db, name="B", veid="2", api_key="k")
+    c = models.create_server(db, name="C", veid="3", api_key="k")
+    assert (a["position"], b["position"], c["position"]) == (1, 2, 3)
+    assert [s["name"] for s in models.list_servers(db)] == ["A", "B", "C"]
+    db.close()
+
+
+def test_move_server_to_first_last_middle_and_same(tmp_path):
+    db = make_db(tmp_path)
+    models.create_server(db, name="A", veid="1", api_key="k")
+    models.create_server(db, name="B", veid="2", api_key="k")
+    models.create_server(db, name="C", veid="3", api_key="k")
+
+    moved = models.move_server(db, 3, 1)  # C → 首
+    assert moved["name"] == "C" and moved["position"] == 1
+    assert [s["name"] for s in models.list_servers(db)] == ["C", "A", "B"]
+    assert [s["position"] for s in models.list_servers(db)] == [1, 2, 3]
+
+    moved = models.move_server(db, 1, 3)  # A → 尾（当前 [C,A,B]）
+    assert moved["name"] == "A" and moved["position"] == 3
+    assert [s["name"] for s in models.list_servers(db)] == ["C", "B", "A"]
+
+    moved = models.move_server(db, 2, 2)  # B 原位
+    assert moved["name"] == "B" and moved["position"] == 2
+    assert [s["name"] for s in models.list_servers(db)] == ["C", "B", "A"]
+
+    moved = models.move_server(db, 1, 2)  # A 插到中间（当前 [C,B,A]）
+    assert moved["name"] == "A" and moved["position"] == 2
+    assert [s["name"] for s in models.list_servers(db)] == ["C", "A", "B"]
+    assert [s["position"] for s in models.list_servers(db)] == [1, 2, 3]
+    db.close()
+
+
+def test_update_server_position_and_name_together(tmp_path):
+    db = make_db(tmp_path)
+    models.create_server(db, name="A", veid="1", api_key="k")
+    models.create_server(db, name="B", veid="2", api_key="k")
+    updated = models.update_server(db, 2, name="B2", position=1)
+    assert updated["name"] == "B2" and updated["position"] == 1
+    assert _positions(db) == [(2, "B2", 1), (1, "A", 2)]
+    only_name = models.update_server(db, 2, name="B3")
+    assert only_name["name"] == "B3" and only_name["position"] == 1
+    db.close()
+
+
+def test_delete_server_resequences_positions(tmp_path):
+    db = make_db(tmp_path)
+    models.create_server(db, name="A", veid="1", api_key="k")
+    models.create_server(db, name="B", veid="2", api_key="k")
+    models.create_server(db, name="C", veid="3", api_key="k")
+    assert models.delete_server(db, 2) is True
+    rows = models.list_servers(db)
+    assert [s["name"] for s in rows] == ["A", "C"]
+    assert [s["position"] for s in rows] == [1, 2]
+    assert models.delete_server(db, 2) is False
+    db.close()
+
+
+def test_move_missing_server_returns_none(tmp_path):
+    db = make_db(tmp_path)
+    models.create_server(db, name="A", veid="1", api_key="k")
+    assert models.move_server(db, 99, 1) is None
+    db.close()
+
+
 def test_log_op_detail_optional(tmp_path):
     db = make_db(tmp_path)
     op_id = models.log_op(db, server_id=None, action="snapshot.create", result="error")

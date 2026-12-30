@@ -17,7 +17,7 @@ import type { AlertRow, Meta, ServerSummary } from '../types'
 import DashboardView from './DashboardView.vue'
 
 const server = {
-  id: 1, name: 'A', veid: '9000001',
+  id: 1, name: 'A', veid: '9000001', position: 1,
   node_location: 'Tokyo', os: 'debian', vm_type: 'kvm',
   ip_addresses: ['192.0.2.1'],
   plan_disk: '20 G', plan_ram: '1.0 G', plan_swap: '256 MB',
@@ -78,6 +78,15 @@ describe('额度展示偏好接线', () => {
     await vi.waitFor(() => expect(w.findComponent(ServerCardStub).exists()).toBe(true))
     expect(w.findComponent(ServerCardStub).props('trafficDisplay')).toBe('used')
     expect(w.findComponent(ServerCardStub).props('trafficPace')).toBe('off')
+  })
+
+  it('按 getServers 返回顺序渲染卡片', async () => {
+    const a = { ...server, id: 1, name: 'A', position: 2 }
+    const b = { ...server, id: 2, name: 'B', position: 1 }
+    vi.mocked(getServers).mockResolvedValue([b, a])
+    const w = mountWithStub()
+    await vi.waitFor(() => expect(w.findAllComponents(ServerCardStub)).toHaveLength(2))
+    expect(w.findAllComponents(ServerCardStub).map((c) => c.props('server').name)).toEqual(['B', 'A'])
   })
 
   it('getSettings 失败回落 remain/on', async () => {

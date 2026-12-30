@@ -22,7 +22,7 @@ import { ApiError } from '../api'
 import type { BackupRow } from '../types'
 import { toasts } from '../toast'
 
-const server = { id: 1, name: 'Mock-A' } as unknown as ServerSummary
+const server = { id: 1, name: 'Mock-A', position: 1 } as unknown as ServerSummary
 
 function mountMenu() {
   return mount(SnapshotMenu, { props: { server }, global: { stubs: { teleport: true } } })

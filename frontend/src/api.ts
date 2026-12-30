@@ -138,7 +138,7 @@ export async function testBark() {
 export async function createServer(body: { name: string; veid: string; api_key: string }) {
   return request<ServerSummary>('/api/servers', { method: 'POST', body: JSON.stringify(body) })
 }
-export async function updateServer(id: number, body: { name?: string; veid?: string; api_key?: string }) {
+export async function updateServer(id: number, body: { name?: string; veid?: string; api_key?: string; position?: number }) {
   return request<ServerSummary>(`/api/servers/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
 }
 export async function deleteServer(id: number) {

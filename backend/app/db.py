@@ -65,6 +65,14 @@ SCHEMA_V2 = "ALTER TABLE alerts ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT
 # V3（2026-12-15）：磁盘 I/O 节流标志——getLiveServiceInfo 的 is_disk_throttled（KVM）
 SCHEMA_V3 = "ALTER TABLE samples ADD COLUMN disk_throttled INTEGER;"
 
+# V4（2026-12-30）：服务器展示顺序——1-based 连续位置号，存量按 id ASC 回填
+SCHEMA_V4 = """
+ALTER TABLE servers ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE servers SET position = (
+  SELECT COUNT(*) FROM servers AS s2 WHERE s2.id <= servers.id
+);
+"""
+
 
 class Database:
     """所有查询走进程内单连接 + 全局锁（本项目写入频率极低，足够）。"""
@@ -88,6 +96,8 @@ class Database:
                 self._apply(2, SCHEMA_V2)
             if version < 3:
                 self._apply(3, SCHEMA_V3)
+            if version < 4:
+                self._apply(4, SCHEMA_V4)
 
     def _apply(self, version: int, script_body: str) -> None:
         script = f"BEGIN;\n{script_body}\nPRAGMA user_version={version};\nCOMMIT;"
@@ -112,6 +122,17 @@ class Database:
     def query_one(self, sql: str, params=()) -> dict | None:
         rows = self.query(sql, params)
         return rows[0] if rows else None
+
+    def transact(self, fn):
+        """锁内同一事务执行 fn(conn)。fn 只用 conn，禁止再调 Database 方法（会死锁）。"""
+        with self._lock:
+            try:
+                result = fn(self._conn)
+                self._conn.commit()
+                return result
+            except Exception:
+                self._conn.rollback()
+                raise
 
     def close(self) -> None:
         with self._lock:

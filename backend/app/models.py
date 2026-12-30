@@ -14,17 +14,41 @@ PROFILE_COLUMNS = (
 
 # ---------- servers ----------
 
+def _apply_positions(conn, ordered_ids: list[int]) -> None:
+    """单条 CASE UPDATE，把 ordered_ids 重排为连续 1..N。"""
+    if not ordered_ids:
+        return
+    whens = " ".join("WHEN ? THEN ?" for _ in ordered_ids)
+    params: list = []
+    for i, sid in enumerate(ordered_ids, start=1):
+        params.extend((sid, i))
+    placeholders = ",".join("?" for _ in ordered_ids)
+    params.extend(ordered_ids)
+    conn.execute(
+        f"UPDATE servers SET position = CASE id {whens} END WHERE id IN ({placeholders})",
+        params,
+    )
+
+
+def _ordered_ids(conn) -> list[int]:
+    rows = conn.execute(
+        "SELECT id FROM servers ORDER BY position ASC, id ASC"
+    ).fetchall()
+    return [r["id"] for r in rows]
+
+
 def create_server(db, *, name: str, veid: str, api_key: str) -> dict:
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
     lastrowid, _ = db.execute(
-        "INSERT INTO servers(name, veid, api_key, created_at) VALUES(?, ?, ?, ?)",
+        "INSERT INTO servers(name, veid, api_key, created_at, position) "
+        "VALUES(?, ?, ?, ?, COALESCE((SELECT MAX(position) FROM servers), 0) + 1)",
         (name, veid, api_key, ts),
     )
     return get_server(db, lastrowid)
 
 
 def list_servers(db) -> list[dict]:
-    return db.query("SELECT * FROM servers ORDER BY id")
+    return db.query("SELECT * FROM servers ORDER BY position ASC, id ASC")
 
 
 def get_server(db, server_id: int) -> dict | None:
@@ -35,10 +59,28 @@ def get_server_by_veid(db, veid: str) -> dict | None:
     return db.query_one("SELECT * FROM servers WHERE veid=?", (veid,))
 
 
+def _reposition(conn, server_id: int, position: int) -> dict | None:
+    """在既有事务内把 server_id 移到目标位置并重排 1..N。"""
+    ids = _ordered_ids(conn)
+    if server_id not in ids:
+        return None
+    ids.remove(server_id)
+    insert_at = max(0, min(position - 1, len(ids)))
+    ids.insert(insert_at, server_id)
+    _apply_positions(conn, ids)
+    row = conn.execute("SELECT * FROM servers WHERE id=?", (server_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def move_server(db, server_id: int, position: int) -> dict | None:
+    """取出指定服务器，按取出后列表在 position-1 处插入（越界 clamp），再重排 1..N。"""
+    return db.transact(lambda conn: _reposition(conn, server_id, position))
+
+
 def update_server(
     db, server_id: int, *, name: str | None = None,
     veid: str | None = None, api_key: str | None = None,
-    profile: dict | None = None,
+    profile: dict | None = None, position: int | None = None,
 ) -> dict | None:
     sets, params = [], []
     if name is not None:
@@ -50,16 +92,31 @@ def update_server(
     for col in PROFILE_COLUMNS:
         if profile is not None and profile.get(col) is not None:
             sets.append(f"{col}=?"); params.append(profile[col])
-    if not sets:
-        return get_server(db, server_id)
-    params.append(server_id)
-    db.execute(f"UPDATE servers SET {', '.join(sets)} WHERE id=?", params)
-    return get_server(db, server_id)
+
+    def _do(conn):
+        if sets:
+            conn.execute(
+                f"UPDATE servers SET {', '.join(sets)} WHERE id=?",
+                [*params, server_id],
+            )
+        if position is not None:
+            return _reposition(conn, server_id, position)
+        row = conn.execute("SELECT * FROM servers WHERE id=?", (server_id,)).fetchone()
+        return dict(row) if row else None
+
+    return db.transact(_do)
 
 
 def delete_server(db, server_id: int) -> bool:
-    _, rowcount = db.execute("DELETE FROM servers WHERE id=?", (server_id,))
-    return rowcount > 0
+    def _do(conn):
+        row = conn.execute("SELECT id FROM servers WHERE id=?", (server_id,)).fetchone()
+        if row is None:
+            return False
+        conn.execute("DELETE FROM servers WHERE id=?", (server_id,))
+        _apply_positions(conn, _ordered_ids(conn))
+        return True
+
+    return db.transact(_do)
 
 
 # ---------- settings ----------

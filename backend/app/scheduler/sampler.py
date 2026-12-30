@@ -36,9 +36,11 @@ async def _sample_all_inner(state) -> None:
             await sample_one(state, server)
         except Exception:  # 单台意外失败不拖垮整轮（KiwiVMError 已在 sample_one 内处理）
             logger.exception("sample_one 意外失败 server_id=%s", server["id"])
-    if servers:  # 每轮只对第一台查点数，缓存供 meta/降级判断（规格 §7/§13）
+    if servers:  # 每轮只对一台查点数，缓存供 meta/降级判断（规格 §7/§13）
+        # 固定取 id 最小的一台，不随展示顺序（position）变化而切换 API key
+        rl_server = min(servers, key=lambda s: s["id"])
         try:
-            rl = await state.clients.for_server(servers[0]).get_rate_limit_status()
+            rl = await state.clients.for_server(rl_server).get_rate_limit_status()
             state.rate_limit_cache = rl
             state.rate_limit_at = time.time()
         except Exception:

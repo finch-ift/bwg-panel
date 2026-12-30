@@ -28,6 +28,7 @@ class ServerUpdateBody(BaseModel):
     name: str | None = None
     veid: str | None = None
     api_key: str | None = None
+    position: int | None = None
 
 
 def public_server(state: AppState, server: dict, tz_name: str | None = None) -> dict:
@@ -52,6 +53,7 @@ def public_server(state: AppState, server: dict, tz_name: str | None = None) -> 
         "id": server["id"],
         "name": server["name"],
         "veid": server["veid"],
+        "position": server["position"],
         "node_location": server["node_location"],
         "os": server["os"],
         "vm_type": server["vm_type"],
@@ -106,11 +108,21 @@ async def update_server(server_id: int, body: ServerUpdateBody,
         raise HTTPException(400, detail={"error": "invalid_name", "message": "昵称不能为空"})
     if body.api_key is not None and not body.api_key:
         raise HTTPException(400, detail={"error": "invalid_api_key", "message": "api_key 不能为空"})
+    if body.position is not None:
+        total = len(models.list_servers(state.db))
+        if body.position < 1 or body.position > total:
+            raise HTTPException(400, detail={
+                "error": "invalid_position",
+                "message": f"位置号必须在 1–{total} 之间",
+            })
     server = models.update_server(
         state.db, server_id,
         name=body.name.strip() if body.name is not None else None,
         veid=body.veid, api_key=body.api_key,
+        position=body.position,
     )
+    if server is None:
+        raise HTTPException(404, detail={"error": "server_not_found", "message": "服务器不存在"})
     return public_server(state, server)
 
 
