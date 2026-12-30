@@ -30,7 +30,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   <header class="bar">
     <div class="inner">
       <router-link class="brand" to="/">
-        <span class="mark"><Icon name="server" :size="16" /></span>
+        <span class="mark"><img src="/favicon.png" alt="" width="22" height="22" /></span>
         BWG 面板
       </router-link>
       <nav class="nav">
@@ -81,9 +81,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .brand:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--radius-sm); }
 .mark {
   width: 32px; height: 32px; border-radius: 10px;
-  background: var(--primary-soft); color: var(--primary);
+  background: var(--primary-soft);
   display: inline-flex; align-items: center; justify-content: center;
 }
+.mark img { display: block; }
 .nav { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .link {
   color: var(--ink-2); font-size: 12.5px; cursor: pointer;

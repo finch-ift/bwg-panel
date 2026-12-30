@@ -2,7 +2,6 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError, login } from '../api'
-import Icon from '../components/Icon.vue'
 
 const router = useRouter()
 const password = ref('')
@@ -28,7 +27,7 @@ async function submit() {
   <div class="page grid-bg">
     <form class="card" @submit.prevent="submit">
       <div class="brand-band">
-        <span class="logo"><Icon name="server" :size="18" /></span>
+        <span class="logo"><img src="/favicon.png" alt="" width="28" height="28" /></span>
         <h1>BWG 面板</h1>
         <p class="sub">搬瓦工 VPS 监控管理</p>
       </div>
@@ -65,9 +64,10 @@ async function submit() {
 }
 .logo {
   width: 40px; height: 40px; border-radius: 12px;
-  background: var(--primary); color: var(--on-primary);
+  background: var(--surface);
   display: inline-flex; align-items: center; justify-content: center;
 }
+.logo img { display: block; }
 h1 { margin: 15px 0 3px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
 .sub { margin: 0; color: rgb(23 78 166 / 0.7); font-size: 12px; }
 .body { padding: 24px 28px 26px; }

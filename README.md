@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/favicon.svg" alt="bwg-panel" width="64" />
+<img src="frontend/public/favicon.png" alt="bwg-panel" width="64" />
 
 # bwg-panel
 
